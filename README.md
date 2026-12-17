@@ -39,6 +39,14 @@ Because incident response under pressure fails when an AI invents facts or force
 
 ---
 
+## How OutageShield Uses Hindsight Memory
+
+OutageShield uses **Hindsight** (`recall`, `retain`, and `reflect`) as a persistent incident memory layer on a dedicated memory bank (`HINDSIGHT_BANK_ID`) so responders don't start from scratch or repeat failed fixes during live outages:
+
+* **Recall (`recall_memories`):** When a new alert or crash log comes in, OutageShield queries Hindsight and ranks past incidents so responders immediately see what caused similar issues before, what fixes worked, and what failed fixes to avoid.
+* **Retain (`retain_incident`):** Once an incident is resolved, OutageShield saves the root cause, what didn't work, the working fix, and the guardrail rule back into memory so future incidents benefit from it.
+* **Reflect (`generate_living_runbook`):** OutageShield synthesizes stored incident history into living runbooks and guardrail rules that evolve as new outages happen.
+---
 ## Tools & Tech Stack
 
 * **Frontend Command UI:** `Streamlit` with synchronized **Dark** and **Light** themes, dual operating modes (**⚡ Fast Stabilize** and **🔬 Deep-Dive & Hardening**), raw trace toggle, and tabs (**Live Incident**, **QA & Debugger Lab**, **Retain Outcome**, **Living Runbooks**, and **Incident Ledger**).
