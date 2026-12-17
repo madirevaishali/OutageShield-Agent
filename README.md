@@ -1,4 +1,4 @@
-# 🛡️ OutageShield — Enterprise Outage Triage, Memory & Hardening Agent
+#OutageShield — Enterprise Outage Triage, Memory & Hardening Agent
 
 **OutageShield** is an **Agentic AI** incident command and reliability system built for enterprise environments where a small fault—such as a single bad configuration change, syntax/runtime error, lock contention, or connection pool exhaustion—can trigger a massive cascade. Built around a **stabilize-first, deep-dive-second** workflow, OutageShield helps responders and debuggers contain live crashes fast without repeating failed fixes, then inspect the full pin-to-pin failure anatomy and harden the system against future outages.
 
@@ -21,7 +21,7 @@ OutageShield operates as a stateful, multi-step **Agentic AI** workflow rather t
 
 1. **Memory Recall (`recall_memories`):** Tokenizes and ranks relevant past incidents alongside Hindsight Cloud recall queries so responders immediately see prior fixes, root causes, and failed attempts.
 2. **Dual-Mode Agentic Reasoning (`generate_diagnosis` & `generate_deep_dive_report`):**
-   * **⚡ Fast Stabilize:** Delivers rapid, high-signal stabilization guidance and **Known Anti-Patterns (Do Not Repeat)** when strong past matches exist—or switches cleanly to a structured **What / Why / How** first-principles investigation plan when there is no close match.
+   * **Fast Stabilize:** Delivers rapid, high-signal stabilization guidance and **Known Anti-Patterns (Do Not Repeat)** when strong past matches exist—or switches cleanly to a structured **What / Why / How** first-principles investigation plan when there is no close match.
    * **🔬 Deep-Dive & Hardening:** Generates a thorough post-stabilization report covering the crash anatomy and domino cascade, a pin-to-pin debugger forensics checklist, and concrete code, config, testing, and alerting hardening steps.
 3. **Grounding & Critic Audit (`verify_and_ground_response`):** Audits drafts against recalled evidence and incident IDs before returning guidance.
 4. **Memory Retention & Reflection (`retain_incident` & `generate_living_runbook`):** Saves newly resolved incidents, root causes, failed fixes, and guardrail rules, and synthesizes living runbooks from stored history.
@@ -74,10 +74,10 @@ GROQ_MODEL=llama-3.3-70b-versatile
 Bash
 streamlit run app.py
 End-to-End Workflow
-Triage (🚨 Live Incident): Enter the impacted service/component and alert or crash log (or select a preset example).
+Triage (Live Incident): Enter the impacted service/component and alert or crash log (or select a preset example).
 
-Stabilize Fast (⚡ Fast Stabilize): Execute immediate recovery steps and avoid known anti-patterns—or follow the What / Why / How plan for a new crash.
+Stabilize Fast (Fast Stabilize): Execute immediate recovery steps and avoid known anti-patterns—or follow the What / Why / How plan for a new crash.
 
-Harden System (🔬 Deep-Dive & Hardening): Switch to deep-dive mode after stabilization to inspect the failure cascade, run pin-to-pin debugger checks, and harden the system.
+Harden System (Deep-Dive & Hardening): Switch to deep-dive mode after stabilization to inspect the failure cascade, run pin-to-pin debugger checks, and harden the system.
 
-Retain & Reflect (💾 Retain Outcome · 📘 Living Runbooks · 📊 Incident Ledger): Save the resolved incident and guardrail rule, sync to Hindsight Cloud, and synthesize living runbooks.
+Retain & Reflect (Retain Outcome · Living Runbooks · Incident Ledger): Save the resolved incident and guardrail rule, sync to Hindsight Cloud, and synthesize living runbooks.
