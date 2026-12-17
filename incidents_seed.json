@@ -1,0 +1,146 @@
+[
+  {
+    "id": "INC-2041",
+    "timestamp": "2026-10-14T03:18:00Z",
+    "service": "payment-gateway",
+    "severity": "SEV-1",
+    "error_signature": "ConnectionPoolExhausted on Redis-02; checkout p99 latency > 5200ms",
+    "root_cause": "Unbounded retry storm from checkout workers after brief Redis-02 failover.",
+    "failed_fixes": [
+      {
+        "action": "Restarted Redis-02 pod immediately",
+        "impact": "Dropped in-flight session locks and triggered 18m extended checkout outage."
+      }
+    ],
+    "working_fix": "Enabled circuit-breaker backoff on payment-gateway, raised pool max_connections to 500, and drained stale retry queue.",
+    "mttr_minutes": 11,
+    "estimated_loss_avoided_usd": 48000,
+    "runbook_rule": "Never cold-restart Redis under pool exhaustion before throttling upstream retries and checking connection saturation."
+  },
+  {
+    "id": "INC-2058",
+    "timestamp": "2026-10-19T14:05:00Z",
+    "service": "auth-token-service",
+    "severity": "SEV-1",
+    "error_signature": "JWT signature verification failed; 401 spike across mobile and web login",
+    "root_cause": "Key rotation job deployed new public key set before signing key propagated to edge nodes.",
+    "failed_fixes": [
+      {
+        "action": "Rolled back entire auth-token-service deployment",
+        "impact": "Took 14m and did not fix edge cache TTL holding stale JWKS response."
+      }
+    ],
+    "working_fix": "Purged edge JWKS cache TTL and restored dual-key overlap window (old + new kid active for 60m).",
+    "mttr_minutes": 9,
+    "estimated_loss_avoided_usd": 36000,
+    "runbook_rule": "Always maintain a 60-minute dual-key overlap and purge JWKS edge cache during signing key rotation."
+  },
+  {
+    "id": "INC-2073",
+    "timestamp": "2026-10-27T09:42:00Z",
+    "service": "orders-db-primary",
+    "severity": "SEV-1",
+    "error_signature": "DEADLOCK detected on table order_items; replication lag > 45s",
+    "root_cause": "Batch settlement cron updated order_items in ascending ID order while live checkout updated descending.",
+    "failed_fixes": [
+      {
+        "action": "Killed all active checkout DB connections",
+        "impact": "Caused mass 503 errors and spiked connection creation CPU on primary."
+      }
+    ],
+    "working_fix": "Paused batch settlement cron, terminated only the blocking batch PID, and enforced deterministic lock ordering.",
+    "mttr_minutes": 13,
+    "estimated_loss_avoided_usd": 55000,
+    "runbook_rule": "Isolate and pause batch jobs first during table deadlocks; avoid bulk-killing live transactional sessions."
+  },
+  {
+    "id": "INC-2089",
+    "timestamp": "2026-11-03T18:20:00Z",
+    "service": "kafka-ledger-consumer",
+    "severity": "SEV-2",
+    "error_signature": "ConsumerGroupRebalance storm; offset lag growing +120k msgs/min",
+    "root_cause": "GC pause on 3 consumer pods exceeded max.poll.interval.ms during payload spike.",
+    "failed_fixes": [
+      {
+        "action": "Scaled consumer replicas from 6 to 24 immediately",
+        "impact": "Triggered repeated group rebalances and stalled partition progress for 16m."
+      }
+    ],
+    "working_fix": "Set static group instance IDs, tuned max.poll.records down to 100, and scaled gradually in batches of 2.",
+    "mttr_minutes": 12,
+    "estimated_loss_avoided_usd": 24000,
+    "runbook_rule": "Avoid sudden massive replica bursts during Kafka rebalance storms; use static membership and smaller poll batches."
+  },
+  {
+    "id": "INC-2104",
+    "timestamp": "2026-11-11T06:50:00Z",
+    "service": "api-edge-gateway",
+    "severity": "SEV-1",
+    "error_signature": "502 Bad Gateway upstream connect timeout on /v2/quote",
+    "root_cause": "Keep-alive timeout mismatch between edge Envoy (60s) and pricing upstream (55s) caused connection resets.",
+    "failed_fixes": [
+      {
+        "action": "Disabled TLS session reuse on edge ingress",
+        "impact": "Raised CPU usage by 35% without resolving 502 resets."
+      }
+    ],
+    "working_fix": "Configured upstream keep-alive timeout (65s) strictly greater than edge idle timeout (60s).",
+    "mttr_minutes": 8,
+    "estimated_loss_avoided_usd": 41000,
+    "runbook_rule": "Keep backend keep-alive timeout higher than ingress/load-balancer idle timeout to prevent race-condition 502s."
+  },
+  {
+    "id": "INC-2119",
+    "timestamp": "2026-11-18T21:11:00Z",
+    "service": "search-indexer",
+    "severity": "SEV-2",
+    "error_signature": "CircuitBreakingException [parent] data too large; bulk index 429s",
+    "root_cause": "Unthrottled backfill job re-indexed 4M historical records with nested mapping explosion.",
+    "failed_fixes": [
+      {
+        "action": "Cleared search cache across cluster",
+        "impact": "No relief on heap pressure and increased read latency on live queries."
+      }
+    ],
+    "working_fix": "Paused backfill job, dropped oversized temporary index, and rate-limited bulk indexing to 250 docs/batch.",
+    "mttr_minutes": 10,
+    "estimated_loss_avoided_usd": 19000,
+    "runbook_rule": "Throttle or pause heavy backfill jobs before touching cluster caches when parent circuit breakers trip."
+  },
+  {
+    "id": "INC-2135",
+    "timestamp": "2026-11-26T11:30:00Z",
+    "service": "webhook-dispatcher",
+    "severity": "SEV-2",
+    "error_signature": "OutOfMemoryError: Java heap space in worker pool; DLQ backlog > 85k",
+    "root_cause": "Merchant webhook endpoints hung for 30s without per-request read timeout, holding payloads in memory.",
+    "failed_fixes": [
+      {
+        "action": "Increased heap limit slightly without fixing client timeout",
+        "impact": "Delayed OOM by 9 minutes while DLQ backlog doubled."
+      }
+    ],
+    "working_fix": "Enforced strict 3s connect / 5s read timeout on outbound HTTP client and isolated slow merchant domains.",
+    "mttr_minutes": 9,
+    "estimated_loss_avoided_usd": 22000,
+    "runbook_rule": "Enforce strict outbound timeouts and isolate slow external domains instead of relying only on larger heap sizes."
+  },
+  {
+    "id": "INC-2150",
+    "timestamp": "2026-12-02T08:15:00Z",
+    "service": "billing-invoice-worker",
+    "severity": "SEV-2",
+    "error_signature": "Duplicate invoice charges detected on retry after gateway 504",
+    "root_cause": "Idempotency key was generated per retry attempt rather than per billing cycle item.",
+    "failed_fixes": [
+      {
+        "action": "Re-ran failed invoice batch manually to 'catch up'",
+        "impact": "Created a second wave of duplicate charges requiring manual refunds."
+      }
+    ],
+    "working_fix": "Halted duplicate-prone retry queue, deduplicated pending ledger entries by billing_item_id, and enforced deterministic idempotency keys.",
+    "mttr_minutes": 15,
+    "estimated_loss_avoided_usd": 52000,
+    "runbook_rule": "Never manually replay billing retries until deterministic idempotency keys and deduplication guards are verified."
+  }
+]
