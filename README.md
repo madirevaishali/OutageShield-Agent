@@ -46,4 +46,4 @@ Engineer submits incident → AI analyzes the log → Hindsight recalls similar 
 
 ## Team
 
-Hack for Hyderabad 4.0 – ByteForge Team
+Hack for Hyderabad 4.0 – ByteForge Team.
