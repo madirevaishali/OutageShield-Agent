@@ -15,7 +15,19 @@
     "working_fix": "Enabled circuit-breaker backoff on payment-gateway, raised pool max_connections to 500, and drained stale retry queue.",
     "mttr_minutes": 11,
     "estimated_loss_avoided_usd": 48000,
-    "runbook_rule": "Never cold-restart Redis under pool exhaustion before throttling upstream retries and checking connection saturation."
+    "runbook_rule": "Never cold-restart Redis under pool exhaustion before throttling upstream retries and checking connection saturation.",
+    "resolved_by": "Priya Nair · SRE, Payments",
+    "business_impact": "~31 min checkout degradation; ~4,200 failed payments; est. $48k at risk",
+    "alternatives": [
+      {
+        "option": "Fail over to Redis replica",
+        "tradeoff": "Faster, but replica lag risks stale session locks"
+      },
+      {
+        "option": "Shed 30% checkout traffic via feature flag",
+        "tradeoff": "Protects Redis; temporarily lowers conversion"
+      }
+    ]
   },
   {
     "id": "INC-2058",
@@ -33,7 +45,19 @@
     "working_fix": "Purged edge JWKS cache TTL and restored dual-key overlap window (old + new kid active for 60m).",
     "mttr_minutes": 9,
     "estimated_loss_avoided_usd": 36000,
-    "runbook_rule": "Always maintain a 60-minute dual-key overlap and purge JWKS edge cache during signing key rotation."
+    "runbook_rule": "Always maintain a 60-minute dual-key overlap and purge JWKS edge cache during signing key rotation.",
+    "resolved_by": "Arjun Mehta · Platform Security",
+    "business_impact": "~22 min login outage; ~61k users locked out; est. $36k at risk",
+    "alternatives": [
+      {
+        "option": "Re-issue tokens with old signing key",
+        "tradeoff": "Immediate fix, but delays the key rotation"
+      },
+      {
+        "option": "Force-refresh JWKS on every edge node",
+        "tradeoff": "Slower to roll out; no user-visible downtime"
+      }
+    ]
   },
   {
     "id": "INC-2073",
@@ -51,7 +75,19 @@
     "working_fix": "Paused batch settlement cron, terminated only the blocking batch PID, and enforced deterministic lock ordering.",
     "mttr_minutes": 13,
     "estimated_loss_avoided_usd": 55000,
-    "runbook_rule": "Isolate and pause batch jobs first during table deadlocks; avoid bulk-killing live transactional sessions."
+    "runbook_rule": "Isolate and pause batch jobs first during table deadlocks; avoid bulk-killing live transactional sessions.",
+    "resolved_by": "Kavya Rao · DBA On-call",
+    "business_impact": "~27 min degraded checkout; ~3,800 failed orders; est. $55k at risk",
+    "alternatives": [
+      {
+        "option": "Fail over to the standby replica",
+        "tradeoff": "Clears the lock, but risks losing in-flight transactions"
+      },
+      {
+        "option": "Lower lock_timeout for batch sessions",
+        "tradeoff": "Prevents recurrence; some batch runs will need retries"
+      }
+    ]
   },
   {
     "id": "INC-2089",
@@ -69,7 +105,19 @@
     "working_fix": "Set static group instance IDs, tuned max.poll.records down to 100, and scaled gradually in batches of 2.",
     "mttr_minutes": 12,
     "estimated_loss_avoided_usd": 24000,
-    "runbook_rule": "Avoid sudden massive replica bursts during Kafka rebalance storms; use static membership and smaller poll batches."
+    "runbook_rule": "Avoid sudden massive replica bursts during Kafka rebalance storms; use static membership and smaller poll batches.",
+    "resolved_by": "Rohit Sharma · Data Platform",
+    "business_impact": "~40 min ledger lag; reconciliation delayed 1 day; est. $24k at risk",
+    "alternatives": [
+      {
+        "option": "Pause producers until lag drains",
+        "tradeoff": "Safe, but delays upstream events"
+      },
+      {
+        "option": "Increase max.poll.interval.ms",
+        "tradeoff": "Quick, but hides the underlying GC pauses"
+      }
+    ]
   },
   {
     "id": "INC-2104",
@@ -87,7 +135,19 @@
     "working_fix": "Configured upstream keep-alive timeout (65s) strictly greater than edge idle timeout (60s).",
     "mttr_minutes": 8,
     "estimated_loss_avoided_usd": 41000,
-    "runbook_rule": "Keep backend keep-alive timeout higher than ingress/load-balancer idle timeout to prevent race-condition 502s."
+    "runbook_rule": "Keep backend keep-alive timeout higher than ingress/load-balancer idle timeout to prevent race-condition 502s.",
+    "resolved_by": "Sneha Iyer · Network Reliability",
+    "business_impact": "~19 min intermittent quote failures; ~9% of API calls; est. $41k at risk",
+    "alternatives": [
+      {
+        "option": "Roll back the ingress config",
+        "tradeoff": "Reliable, but loses the other changes in that release"
+      },
+      {
+        "option": "Retry idempotent GETs at the edge",
+        "tradeoff": "Masks the symptom; adds upstream load"
+      }
+    ]
   },
   {
     "id": "INC-2119",
@@ -105,7 +165,19 @@
     "working_fix": "Paused backfill job, dropped oversized temporary index, and rate-limited bulk indexing to 250 docs/batch.",
     "mttr_minutes": 10,
     "estimated_loss_avoided_usd": 19000,
-    "runbook_rule": "Throttle or pause heavy backfill jobs before touching cluster caches when parent circuit breakers trip."
+    "runbook_rule": "Throttle or pause heavy backfill jobs before touching cluster caches when parent circuit breakers trip.",
+    "resolved_by": "Imran Khan · Search Infra",
+    "business_impact": "~35 min slow search; indexing paused 2h; est. $19k at risk",
+    "alternatives": [
+      {
+        "option": "Add data nodes to the cluster",
+        "tradeoff": "Slow and costly; does not fix the mapping explosion"
+      },
+      {
+        "option": "Reindex with a flattened mapping",
+        "tradeoff": "Permanent fix; needs a maintenance window"
+      }
+    ]
   },
   {
     "id": "INC-2135",
@@ -123,7 +195,19 @@
     "working_fix": "Enforced strict 3s connect / 5s read timeout on outbound HTTP client and isolated slow merchant domains.",
     "mttr_minutes": 9,
     "estimated_loss_avoided_usd": 22000,
-    "runbook_rule": "Enforce strict outbound timeouts and isolate slow external domains instead of relying only on larger heap sizes."
+    "runbook_rule": "Enforce strict outbound timeouts and isolate slow external domains instead of relying only on larger heap sizes.",
+    "resolved_by": "Divya Menon · Integrations",
+    "business_impact": "~28 min delayed merchant webhooks; ~85k queued events; est. $22k at risk",
+    "alternatives": [
+      {
+        "option": "Drain the DLQ in small batches after the fix",
+        "tradeoff": "Safe replay; takes ~20 min"
+      },
+      {
+        "option": "Circuit-break the slowest merchant domains",
+        "tradeoff": "Quick relief; those merchants get delayed events"
+      }
+    ]
   },
   {
     "id": "INC-2150",
@@ -141,6 +225,18 @@
     "working_fix": "Halted duplicate-prone retry queue, deduplicated pending ledger entries by billing_item_id, and enforced deterministic idempotency keys.",
     "mttr_minutes": 15,
     "estimated_loss_avoided_usd": 52000,
-    "runbook_rule": "Never manually replay billing retries until deterministic idempotency keys and deduplication guards are verified."
+    "runbook_rule": "Never manually replay billing retries until deterministic idempotency keys and deduplication guards are verified.",
+    "resolved_by": "Nikhil Verma · Billing Engineering",
+    "business_impact": "~2,300 duplicate charges; manual refunds needed; est. $52k at risk",
+    "alternatives": [
+      {
+        "option": "Disable auto-retry and refund affected customers",
+        "tradeoff": "Stops the damage; slower, manual cleanup"
+      },
+      {
+        "option": "Add a unique constraint on billing_item_id",
+        "tradeoff": "Strong guard; needs a schema migration"
+      }
+    ]
   }
 ]
