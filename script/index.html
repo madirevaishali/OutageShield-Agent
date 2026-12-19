@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OutageShield · Enterprise Incident Command</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script>
+    tailwind.config = { darkMode: "class" };
+  </script>
+  <style>
+    .prose-outage h3 { font-size: 1.05rem; font-weight: 700; margin-top: 0.75rem; margin-bottom: 0.35rem; }
+    .prose-outage h2 { font-size: 1.2rem; font-weight: 800; margin-top: 0.5rem; margin-bottom: 0.5rem; }
+    .prose-outage ul { list-style-type: disc; padding-left: 1.25rem; margin: 0.35rem 0; }
+    .prose-outage li { margin: 0.25rem 0; }
+    .prose-outage code { padding: 0.12rem 0.35rem; border-radius: 0.25rem; background: rgba(56,189,248,0.14); font-size: 0.85em; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+    <!-- Top Command Header -->
+    <header class="rounded-2xl border border-slate-800 bg-slate-900/90 border-l-4 border-l-sky-400 p-5 shadow-xl mb-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">🛡️</span>
+          <h1 class="text-2xl font-extrabold tracking-tight">OutageShield · Enterprise Incident Command</h1>
+        </div>
+        <p class="text-sm text-slate-400 mt-1">Pinpoint root causes fast · Interactive error testing with QA · Prevent repeated anti-patterns</p>
+        <div id="statusPills" class="flex flex-wrap gap-2 mt-3">
+          <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">FastAPI + Agentic Loop</span>
+          <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Guardrails Active</span>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="inline-flex rounded-xl bg-slate-800 p-1 border border-slate-700">
+          <button id="modeFastBtn" onclick="setMode('fast')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-white">⚡ Fast Stabilize</button>
+          <button id="modeDeepBtn" onclick="setMode('deep')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white">🔬 Deep-Dive &amp; Hardening</button>
+        </div>
+        <a href="/docs" target="_blank" class="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800 hover:bg-slate-700">API Docs</a>
+      </div>
+    </header>
+
+    <!-- KPI Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="rounded-xl border border-slate-800 border-t-2 border-t-sky-400 bg-slate-900/90 p-4">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Stored Incidents</div>
+        <div id="kpiIncidents" class="text-2xl font-extrabold mt-1">8</div>
+      </div>
+      <div class="rounded-xl border border-slate-800 border-t-2 border-t-rose-400 bg-slate-900/90 p-4">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Blocked Anti-Patterns</div>
+        <div id="kpiPatterns" class="text-2xl font-extrabold mt-1">8</div>
+      </div>
+      <div class="rounded-xl border border-slate-800 border-t-2 border-t-emerald-400 bg-slate-900/90 p-4">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Avg. MTTR</div>
+        <div id="kpiMttr" class="text-2xl font-extrabold mt-1">10.9m</div>
+      </div>
+      <div class="rounded-xl border border-slate-800 border-t-2 border-t-amber-400 bg-slate-900/90 p-4">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tester Runs</div>
+        <div id="kpiRuns" class="text-2xl font-extrabold mt-1">0</div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex flex-wrap gap-2 border-b border-slate-800 pb-3 mb-6">
+      <button data-tab="triage" onclick="switchTab('triage')" class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-sky-500/15 text-sky-300 border border-sky-500/40">🚨 Live Incident &amp; Tester Lab</button>
+      <button data-tab="retain" onclick="switchTab('retain')" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold text-slate-400 hover:text-slate-100">💾 Retain Outcome</button>
+      <button data-tab="runbook" onclick="switchTab('runbook')" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold text-slate-400 hover:text-slate-100">📘 Living Runbooks</button>
+      <button data-tab="ledger" onclick="switchTab('ledger')" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold text-slate-400 hover:text-slate-100">📊 Incident Ledger</button>
+    </nav>
+
+    <!-- TAB 1: LIVE INCIDENT & TESTER LAB -->
+    <main id="tab-triage" class="tab-panel space-y-5">
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-400">Simulate / Test Any Server Error</label>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="loadScenario('payment-gateway', 'payment-gateway | ConnectionPoolExhausted on Redis-02; checkout p99 latency > 5200ms', 'Connection / Thread Pool', 'Traffic spike / batch or cron job')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Redis Pool 503</button>
+            <button onclick="loadScenario('orders-db-primary', 'orders-db-primary | DEADLOCK detected on table order_items; replication lag > 45s', 'Locks / Deadlocks / Replication', 'Traffic spike / batch or cron job')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">DB Deadlock</button>
+            <button onclick="loadScenario('checkout-worker', 'checkout-worker | OutOfMemoryError / GC overhead limit exceeded during batch export', 'Memory / Heap / OOM / GC', 'Traffic spike / batch or cron job')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">OOM / GC Crash</button>
+            <button onclick="loadScenario('api-gateway', 'api-gateway | 502 Bad Gateway / upstream connect timeout after config rollout', 'Network / Timeouts / Gateway', 'Config / env / feature flag change')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">502 Timeout</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Impacted Service</label>
+            <input id="svcInput" type="text" placeholder="e.g., payment-gateway" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Primary Bottleneck Signal</label>
+            <select id="bottleneckSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-400">
+              <option value="">Not specified</option>
+              <option>Connection / Thread Pool</option>
+              <option>Locks / Deadlocks / Replication</option>
+              <option>Memory / Heap / OOM / GC</option>
+              <option>Auth / Certs / Keys</option>
+              <option>Network / Timeouts / Gateway</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Recent Change / Trigger</label>
+            <select id="changeSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-400">
+              <option value="">Not specified</option>
+              <option>Recent code deploy / rollback</option>
+              <option>Config / env / feature flag change</option>
+              <option>Key / secret / cert rotation</option>
+              <option>Traffic spike / batch or cron job</option>
+              <option>Single host / dependency degradation</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Alert / Server Crash Log / Stack Error</label>
+          <textarea id="alertInput" rows="3" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-400">payment-gateway | ConnectionPoolExhausted on Redis-02; checkout p99 latency > 5200ms</textarea>
+        </div>
+
+        <div class="flex items-center justify-between gap-3">
+          <span id="triageStatus" class="text-xs text-slate-400">Ready to triage live incident.</span>
+          <button onclick="executeTriage()" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-sky-500 hover:bg-sky-400 text-white shadow-lg shadow-sky-500/20">⚡ Execute Triage</button>
+        </div>
+      </div>
+
+      <!-- Triage Output -->
+      <div id="triageResult" class="hidden space-y-4">
+        <div id="matchBanner" class="rounded-xl border px-4 py-3 text-sm font-semibold"></div>
+        <div id="mismatchBanner" class="hidden rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-200 px-4 py-3 text-xs sm:text-sm font-medium"></div>
+        <div id="blastBanner" class="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-xs sm:text-sm text-sky-100"></div>
+
+        <!-- 3-Stage Cascade Flow -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-4">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">Stage 1 · Trigger / Change</div>
+            <p id="cascadeTrigger" class="text-xs sm:text-sm text-slate-200 mt-1.5"></p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-4">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-rose-400">Stage 2 · Resource Bottleneck</div>
+            <p id="cascadeResource" class="text-xs sm:text-sm text-slate-200 mt-1.5"></p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/90 p-4">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">Stage 3 · Containment &amp; Guardrail</div>
+            <p id="cascadeContainment" class="text-xs sm:text-sm text-slate-200 mt-1.5"></p>
+          </div>
+        </div>
+
+        <!-- Ranked Root-Cause Hypotheses + Tester Co-Pilot -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-3">Pinpointed Root-Cause Hypotheses</h2>
+            <div id="hypothesesBody" class="space-y-2.5 text-xs sm:text-sm"></div>
+          </div>
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-emerald-300 mb-3">Tester + Agent Co-Pilot Execution</h2>
+            <div id="copilotBody" class="space-y-2.5 text-xs sm:text-sm"></div>
+          </div>
+        </div>
+
+        <div id="fastGrid" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 rounded-2xl border border-slate-800 bg-slate-900/90 p-5">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-sky-400 mb-3">1. Immediate Stabilization</h2>
+            <div id="diagnosisBody" class="prose-outage text-sm leading-relaxed"></div>
+          </div>
+          <div class="lg:col-span-5 rounded-2xl border border-rose-500/30 bg-slate-900/90 p-5">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-rose-400 mb-3">2. Known Anti-Patterns (Do Not Repeat)</h2>
+            <div id="antiPatternsBody" class="space-y-3 text-sm"></div>
+          </div>
+        </div>
+
+        <div id="deepPanel" class="hidden rounded-2xl border border-slate-800 bg-slate-900/90 p-5">
+          <h2 class="text-sm font-extrabold uppercase tracking-wider text-amber-400 mb-3">Pin-to-Pin Crash Anatomy, Study &amp; Hardening</h2>
+          <div id="deepDiveBody" class="prose-outage text-sm leading-relaxed"></div>
+        </div>
+
+        <!-- Interactive Tester Feedback Loop for This Exact Error -->
+        <div class="rounded-2xl border border-sky-500/30 bg-slate-900/95 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-300">🧪 Interactive Tester Check — Log Result &amp; Get Next Action</h3>
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300">
+              <input id="saveTestToMemory" type="checkbox" checked class="rounded" />
+              Save to Memory &amp; Guardrails
+            </label>
+          </div>
+
+          <!-- Live Guided Hint Based on Selected Verdict -->
+          <div id="verdictGuidanceBox" class="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 text-xs text-slate-300 space-y-1">
+            <div id="verdictGuidanceTitle" class="font-bold text-amber-300">Next Step Guidance</div>
+            <p id="verdictGuidanceText" class="text-slate-300"></p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <select id="testVerdict" onchange="updateVerdictGuidance()" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+              <option>Fix Worked</option>
+              <option>Failed / Made Worse</option>
+              <option>Needs Repro / More Logs</option>
+            </select>
+            <input id="testAction" type="text" placeholder="Action / command tested (e.g., paused batch job)" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            <input id="testGuardrail" type="text" placeholder="Guardrail / rule learned" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <input id="testObs" type="text" placeholder="What did you observe on the server / metrics / logs?" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span id="testOutcomeMsg" class="text-xs font-semibold text-emerald-400"></span>
+            <button onclick="submitTestOutcome()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950">Submit Tester Result &amp; Get Next Steps</button>
+          </div>
+
+          <!-- Interactive Action Plan After Submission -->
+          <div id="testerActionPlan" class="hidden rounded-xl border border-emerald-500/30 bg-slate-950 p-4 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="actionPlanBadge" class="text-xs font-extrabold uppercase tracking-wider text-emerald-300"></span>
+              <button onclick="openRetainWithTesterData()" class="text-xs px-3 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30">Open in Retain Outcome →</button>
+            </div>
+            <ul id="actionPlanSteps" class="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-slate-200"></ul>
+          </div>
+        </div>
+
+        <!-- Stakeholder Comms Card -->
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Stakeholder / Leadership Status Update</h3>
+            <button onclick="copyStakeholder()" class="text-xs px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">Copy Update</button>
+          </div>
+          <p id="stakeholderText" class="text-sm text-slate-200 bg-slate-950 rounded-xl p-3 border border-slate-800"></p>
+        </div>
+
+        <!-- Agent Trace & Audit Inspector -->
+        <details class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5">
+          <summary class="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-sky-300">Agent Memory &amp; Grounding Audit Trace</summary>
+          <div class="mt-3 space-y-2 text-xs text-slate-300">
+            <div id="auditMetaLine" class="font-mono text-sky-300"></div>
+            <pre id="rawTraceBox" class="bg-slate-950 border border-slate-800 rounded-xl p-3 overflow-x-auto text-slate-300 whitespace-pre-wrap"></pre>
+          </div>
+        </details>
+      </div>
+    </main>
+
+    <!-- TAB 2: RETAIN OUTCOME -->
+    <section id="tab-retain" class="tab-panel hidden">
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 max-w-3xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-bold">Retain Resolved Incident &amp; Guardrail</h2>
+          <button onclick="prefillFromLastTriage()" class="text-xs px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25">✨ Prefill from Triage</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input id="retSvc" type="text" placeholder="Service *" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          <select id="retSev" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+            <option>SEV-1</option>
+            <option>SEV-2</option>
+            <option>SEV-3</option>
+          </select>
+          <input id="retMttr" type="number" value="20" min="1" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
+        <textarea id="retErr" rows="2" placeholder="Error / Crash Signature *" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"></textarea>
+        <input id="retRc" type="text" placeholder="Root Cause" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="retBadFix" type="text" placeholder="Failed Action (avoid next time)" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          <input id="retBadImp" type="text" placeholder="Impact of Failed Action" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
+        <textarea id="retGoodFix" rows="2" placeholder="Verified Stabilization Fix *" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"></textarea>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input id="retRule" type="text" placeholder="Guardrail / Hardening Rule" class="sm:col-span-2 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          <input id="retLoss" type="number" value="30000" min="0" step="1000" placeholder="Impact Score" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
+        <button onclick="submitRetain()" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-sky-500 hover:bg-sky-400 text-white">💾 Retain to Memory</button>
+        <div id="retainMsg" class="text-sm font-medium text-emerald-400"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LIVING RUNBOOKS -->
+    <section id="tab-runbook" class="tab-panel hidden">
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-bold">Living Runbooks (Reflect)</h2>
+          <button onclick="generateRunbook()" class="px-4 py-2 rounded-xl text-sm font-bold bg-sky-500 hover:bg-sky-400 text-white">📘 Synthesize Runbook</button>
+        </div>
+        <div id="runbookBody" class="prose-outage text-sm leading-relaxed text-slate-200">Click "Synthesize Runbook" to compile guardrails from incident memory.</div>
+      </div>
+    </section>
+
+    <!-- TAB 4: INCIDENT LEDGER -->
+    <section id="tab-ledger" class="tab-panel hidden">
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-bold">Enterprise Incident Ledger</h2>
+          <a href="/api/incidents/export" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700">⬇️ Export JSON Bundle</a>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="py-2.5 pr-3">ID</th>
+                <th class="py-2.5 pr-3">Service</th>
+                <th class="py-2.5 pr-3">Severity</th>
+                <th class="py-2.5 pr-3">Signature</th>
+                <th class="py-2.5 pr-3">Verified Fix</th>
+                <th class="py-2.5">MTTR</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerRows" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let currentMode = "fast";
+    let lastTriageData = null;
+
+    const VERDICT_PLAYBOOKS = {
+      "Fix Worked": {
+        hint: "Record what stabilized the service and your exact verification check. Submitting will lock this fix into memory and show your post-stabilization next steps.",
+        badge: "Verified Fix — Post-Stabilization Next Steps",
+        steps: [
+          "Watch error rate, p99 latency, and queue/pool depth for 5–10 minutes to confirm no rebound.",
+          "Switch to Deep-Dive & Hardening mode or open Retain Outcome to lock in the guardrail rule.",
+          "Click Synthesize Runbook under Living Runbooks so the updated playbook reflects this incident."
+        ]
+      },
+      "Failed / Made Worse": {
+        hint: "Log what failed and what got worse (e.g., extra 503s or higher lag). Submitting marks this action as a known anti-pattern to avoid and gives you immediate recovery steps.",
+        badge: "Regression / Anti-Pattern Logged — Immediate Recovery Steps",
+        steps: [
+          "Revert or stop the action that made things worse immediately if it is still running.",
+          "Check active locks, connection pools, and retry storms before trying another fix.",
+          "Test a targeted containment step (throttle retries/traffic or isolate the offending change) and log the new result."
+        ]
+      },
+      "Needs Repro / More Logs": {
+        hint: "Capture what signal or log is missing so you don't guess blindly. Submitting logs the investigation gap and gives you the next diagnostic steps.",
+        badge: "Investigation Gap Logged — Targeted Diagnostic Steps",
+        steps: [
+          "Check exact timestamps around the error spike alongside recent deploys, config changes, or batch/cron runs.",
+          "Inspect stack traces, pool/queue saturation, and lock wait state on the impacted service.",
+          "Once you spot the bottleneck or change, run Execute Triage again or log the verified fix."
+        ]
+      }
+    };
+
+    function updateVerdictGuidance() {
+      const v = document.getElementById("testVerdict").value;
+      const pb = VERDICT_PLAYBOOKS[v] || VERDICT_PLAYBOOKS["Fix Worked"];
+      document.getElementById("verdictGuidanceText").textContent = pb.hint;
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      const fastBtn = document.getElementById("modeFastBtn");
+      const deepBtn = document.getElementById("modeDeepBtn");
+      if (mode === "fast") {
+        fastBtn.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-white";
+        deepBtn.className = "px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white";
+      } else {
+        deepBtn.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-white";
+        fastBtn.className = "px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white";
+      }
+      renderModePanels();
+    }
+
+    function renderModePanels() {
+      if (!lastTriageData) return;
+      const fastGrid = document.getElementById("fastGrid");
+      const deepPanel = document.getElementById("deepPanel");
+      if (currentMode === "fast") {
+        fastGrid.classList.remove("hidden");
+        deepPanel.classList.add("hidden");
+      } else {
+        fastGrid.classList.add("hidden");
+        deepPanel.classList.remove("hidden");
+      }
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById("tab-" + name).classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        if (b.dataset.tab === name) {
+          b.className = "tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-sky-500/15 text-sky-300 border border-sky-500/40";
+        } else {
+          b.className = "tab-btn px-4 py-2 rounded-xl text-sm font-semibold text-slate-400 hover:text-slate-100";
+        }
+      });
+      if (name === "ledger") loadLedger();
+    }
+
+    function loadScenario(svc, alertText, bottleneck, changeCtx) {
+      document.getElementById("svcInput").value = svc;
+      document.getElementById("alertInput").value = alertText;
+      document.getElementById("bottleneckSelect").value = bottleneck;
+      document.getElementById("changeSelect").value = changeCtx;
+    }
+
+    async function refreshHealth() {
+      const res = await fetch("/api/health");
+      const data = await res.json();
+      document.getElementById("kpiIncidents").textContent = data.kpis.stored_incidents;
+      document.getElementById("kpiPatterns").textContent = data.kpis.blocked_anti_patterns;
+      document.getElementById("kpiMttr").textContent = data.kpis.avg_mttr_minutes + "m";
+      document.getElementById("kpiRuns").textContent = data.kpis.tester_runs ?? 0;
+
+      const pills = document.getElementById("statusPills");
+      pills.innerHTML = `
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${data.hindsight_enabled ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" : "bg-slate-800 text-slate-300 border border-slate-700"}">${data.hindsight_enabled ? "Hindsight: " + data.hindsight_bank : "Memory: Local Store"}</span>
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${data.groq_enabled ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" : "bg-slate-800 text-slate-300 border border-slate-700"}">${data.groq_enabled ? "Groq: " + data.groq_model : "Synthesis: Rule Fallback"}</span>
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">Guardrails Active</span>
+      `;
+    }
+
+    async function executeTriage() {
+      const alertText = document.getElementById("alertInput").value.trim();
+      if (!alertText) return;
+      const statusEl = document.getElementById("triageStatus");
+      statusEl.textContent = "Recalling memory, pinpointing causes & auditing guardrails...";
+
+      const res = await fetch("/api/triage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service: document.getElementById("svcInput").value.trim(),
+          alert_text: alertText,
+          bottleneck: document.getElementById("bottleneckSelect").value,
+          change_context: document.getElementById("changeSelect").value,
+          mode: currentMode,
+        }),
+      });
+      const data = await res.json();
+      lastTriageData = data;
+      statusEl.textContent = "Triage complete (" + data.memory_source + ").";
+
+      document.getElementById("triageResult").classList.remove("hidden");
+      const banner = document.getElementById("matchBanner");
+      if (data.has_strong_match) {
+        banner.className = "rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-200 px-4 py-3 text-sm font-semibold";
+        banner.textContent = `${data.severity} · Memory Match (${data.evidence_ids.join(", ")}) — immediate stabilization & anti-pattern guardrails active.`;
+      } else {
+        banner.className = "rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-200 px-4 py-3 text-sm font-semibold";
+        banner.textContent = `${data.severity} · Fresh Investigation — no close past match; running What / Why / How stabilization + full deep-dive.`;
+      }
+
+      const mismatchEl = document.getElementById("mismatchBanner");
+      if (data.signal_mismatch) {
+        mismatchEl.classList.remove("hidden");
+        mismatchEl.textContent = "⚠️ Signal Check: " + data.signal_mismatch;
+      } else {
+        mismatchEl.classList.add("hidden");
+      }
+
+      document.getElementById("blastBanner").innerHTML = `<strong>Blast Radius:</strong> ${data.blast_radius} <br/><strong>Pre-Action Safety Check:</strong> ${data.safety_check}`;
+
+      const casc = data.cascade || {};
+      document.getElementById("cascadeTrigger").textContent = casc.trigger || "";
+      document.getElementById("cascadeResource").textContent = casc.resource || "";
+      document.getElementById("cascadeContainment").textContent = casc.containment || "";
+
+      const hypEl = document.getElementById("hypothesesBody");
+      hypEl.innerHTML = (data.root_cause_hypotheses || []).map(h => `
+        <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
+          <div class="text-[11px] font-bold text-amber-300">${h.rank}</div>
+          <div class="font-semibold text-slate-100 mt-0.5">${h.cause}</div>
+          <div class="text-xs text-slate-400 mt-1">Verify: ${h.proof_check}</div>
+        </div>
+      `).join("");
+
+      const copEl = document.getElementById("copilotBody");
+      copEl.innerHTML = (data.copilot_steps || []).map(s => `
+        <div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
+          <div class="text-[11px] font-bold text-emerald-300">${s.phase}</div>
+          <div class="text-slate-200 mt-0.5">${s.action}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("diagnosisBody").innerHTML = marked.parse(data.diagnosis_markdown || "");
+      document.getElementById("deepDiveBody").innerHTML = marked.parse(data.deep_dive_markdown || "");
+      document.getElementById("stakeholderText").textContent = data.stakeholder_update || "";
+
+      const audit = data.audit || {};
+      document.getElementById("auditMetaLine").textContent =
+        `Source: ${data.memory_source} | Risk: ${audit.hallucination_risk || "N/A"} | Check: ${audit.grounding_check || "N/A"} | Evidence: ${(data.evidence_ids || []).join(", ") || "None"}`;
+      document.getElementById("rawTraceBox").textContent = data.raw_trace || "";
+
+      const antiEl = document.getElementById("antiPatternsBody");
+      if (data.has_strong_match && data.matches && data.matches.length) {
+        antiEl.innerHTML = data.matches.map(m => {
+          const fails = (m.failed_fixes || []).map(f => `<div class="rounded-lg bg-rose-500/10 border border-rose-500/30 p-2.5 text-rose-200 text-xs mt-2"><strong>Avoid:</strong> ${f.action} — ${f.impact}</div>`).join("");
+          return `<div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5"><div class="font-bold text-slate-100">${m.id} · <code class="text-sky-300">${m.service}</code></div>${fails}<div class="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-2.5 text-emerald-200 text-xs mt-2"><strong>Verified Fix:</strong> ${m.working_fix}</div></div>`;
+        }).join("");
+      } else {
+        antiEl.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 text-slate-300">No historical anti-pattern matched this crash.<p class="text-xs text-slate-400 mt-1">Avoid blind restarts or bulk connection kills before inspecting locks, pools, and recent changes.</p></div>`;
+      }
+
+      updateVerdictGuidance();
+      renderModePanels();
+    }
+
+    async function submitTestOutcome() {
+      const alertText = document.getElementById("alertInput").value.trim();
+      if (!alertText) return;
+      const verdict = document.getElementById("testVerdict").value;
+      const actionTaken = document.getElementById("testAction").value.trim();
+      const guardrailRule = document.getElementById("testGuardrail").value.trim();
+      const observation = document.getElementById("testObs").value.trim();
+
+      const res = await fetch("/api/test-outcome", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service: document.getElementById("svcInput").value.trim(),
+          error_signature: alertText,
+          bottleneck: document.getElementById("bottleneckSelect").value,
+          change_context: document.getElementById("changeSelect").value,
+          test_verdict: verdict,
+          action_taken: actionTaken,
+          observation: observation,
+          guardrail_rule: guardrailRule,
+          save_to_memory: document.getElementById("saveTestToMemory").checked,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const incPart = data.incident ? ` · Saved as ${data.incident.id}` : "";
+        document.getElementById("testOutcomeMsg").textContent = `Logged (${data.log.test_verdict})${incPart}.`;
+
+        const pb = VERDICT_PLAYBOOKS[verdict] || VERDICT_PLAYBOOKS["Fix Worked"];
+        const planBox = document.getElementById("testerActionPlan");
+        const stepsList = document.getElementById("actionPlanSteps");
+        document.getElementById("actionPlanBadge").textContent = pb.badge;
+
+        const dynamicSteps = [...pb.steps];
+        if (actionTaken && verdict.toLowerCase().includes("fail")) {
+          dynamicSteps.unshift(`Block "${actionTaken}" from repeat runs and revert any side effect it caused.`);
+        } else if (actionTaken && verdict.toLowerCase().includes("worked")) {
+          dynamicSteps.unshift(`Keep "${actionTaken}" in place and verify error rate & p99 latency stay steady.`);
+        }
+
+        stepsList.innerHTML = dynamicSteps.map(s => `<li>${s}</li>`).join("");
+        planBox.classList.remove("hidden");
+        refreshHealth();
+      }
+    }
+
+    function openRetainWithTesterData() {
+      switchTab("retain");
+      const verdict = document.getElementById("testVerdict").value;
+      const actionTaken = document.getElementById("testAction").value.trim();
+      const guardrailRule = document.getElementById("testGuardrail").value.trim();
+      const observation = document.getElementById("testObs").value.trim();
+
+      document.getElementById("retSvc").value = document.getElementById("svcInput").value.trim() || "core-service";
+      document.getElementById("retErr").value = document.getElementById("alertInput").value.trim();
+      document.getElementById("retRc").value = observation || (lastTriageData?.matches?.[0]?.root_cause || "");
+
+      if (verdict.toLowerCase().includes("fail")) {
+        document.getElementById("retBadFix").value = actionTaken;
+        document.getElementById("retBadImp").value = observation || "Regression observed during test";
+        document.getElementById("retGoodFix").value = lastTriageData?.matches?.[0]?.working_fix || "Isolate offending change and check pools/locks before retry";
+      } else {
+        document.getElementById("retGoodFix").value = actionTaken || lastTriageData?.matches?.[0]?.working_fix || "";
+      }
+      document.getElementById("retRule").value = guardrailRule || lastTriageData?.matches?.[0]?.runbook_rule || "";
+    }
+
+    function prefillFromLastTriage() {
+      if (!lastTriageData) return;
+      document.getElementById("retSvc").value = document.getElementById("svcInput").value.trim() || "core-service";
+      document.getElementById("retErr").value = document.getElementById("alertInput").value.trim();
+      const top = (lastTriageData.matches && lastTriageData.matches[0]) || {};
+      document.getElementById("retRc").value = top.root_cause || "";
+      document.getElementById("retGoodFix").value = top.working_fix || "";
+      document.getElementById("retRule").value = top.runbook_rule || "";
+    }
+
+    async function submitRetain() {
+      const res = await fetch("/api/retain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service: document.getElementById("retSvc").value.trim(),
+          severity: document.getElementById("retSev").value,
+          error_signature: document.getElementById("retErr").value.trim(),
+          root_cause: document.getElementById("retRc").value.trim(),
+          failed_action: document.getElementById("retBadFix").value.trim(),
+          failed_impact: document.getElementById("retBadImp").value.trim(),
+          working_fix: document.getElementById("retGoodFix").value.trim(),
+          runbook_rule: document.getElementById("retRule").value.trim(),
+          mttr_minutes: Number(document.getElementById("retMttr").value || 20),
+          loss_avoided_usd: Number(document.getElementById("retLoss").value || 30000),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        document.getElementById("retainMsg").textContent = `Retained ${data.incident.id} (${data.retain_status.status}).`;
+        refreshHealth();
+      } else {
+        document.getElementById("retainMsg").textContent = "Please fill required fields (*).";
+      }
+    }
+
+    async function generateRunbook() {
+      document.getElementById("runbookBody").innerHTML = "Synthesizing living runbook...";
+      const res = await fetch("/api/runbook", { method: "POST" });
+      const data = await res.json();
+      document.getElementById("runbookBody").innerHTML = marked.parse(data.runbook_markdown || "");
+    }
+
+    async function loadLedger() {
+      const res = await fetch("/api/incidents");
+      const data = await res.json();
+      const tbody = document.getElementById("ledgerRows");
+      tbody.innerHTML = (data.incidents || []).map(i => `
+        <tr>
+          <td class="py-2.5 pr-3 font-mono text-xs text-sky-300">${i.id}</td>
+          <td class="py-2.5 pr-3 font-semibold">${i.service}</td>
+          <td class="py-2.5 pr-3"><span class="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-300">${i.severity}</span></td>
+          <td class="py-2.5 pr-3 text-slate-300">${i.error_signature}</td>
+          <td class="py-2.5 pr-3 text-emerald-300">${i.working_fix}</td>
+          <td class="py-2.5 font-semibold">${i.mttr_minutes || 10}m</td>
+        </tr>
+      `).join("");
+    }
+
+    function copyStakeholder() {
+      const txt = document.getElementById("stakeholderText").textContent;
+      navigator.clipboard?.writeText(txt);
+    }
+
+    updateVerdictGuidance();
+    refreshHealth();
+  </script>
+</body>
+</html>
