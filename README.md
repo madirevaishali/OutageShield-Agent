@@ -1,91 +1,113 @@
-#OutageShield — Enterprise Outage Triage, Memory & Hardening Agent
+# OutageShield — Enterprise Outage Triage, Memory & Hardening Agent
 
-**OutageShield** is an **Agentic AI** incident command and reliability system built for enterprise environments where a small fault—such as a single bad configuration change, syntax/runtime error, lock contention, or connection pool exhaustion—can trigger a massive cascade. Built around a **stabilize-first, deep-dive-second** workflow, OutageShield helps responders and debuggers contain live crashes fast without repeating failed fixes, then inspect the full pin-to-pin failure anatomy and harden the system against future outages.
+**OutageShield** is an agentic incident-command and reliability platform built for enterprise environments where a small fault—such as a bad configuration change, runtime error, lock contention, or connection pool exhaustion—can trigger a broad cascade. Built around a **stabilize-first, deep-dive-second** workflow, OutageShield helps responders and QA testers contain live incidents quickly without repeating failed fixes, log interactive test outcomes, inspect failure anatomy, and harden services against recurring outages.
 
 ---
 
 ## Why OutageShield Exists
 
-In large enterprise systems, one tiny defect or single server issue can snowball across dependent services, queues, and live user traffic. Under pressure, responders face two major challenges:
+In distributed enterprise systems, a single localized fault can snowball across dependent services, queues, and live user traffic. Under pressure, engineering teams face two recurring problems:
 
-1. **Repeating costly mistakes** (such as blindly restarting pods or dropping active sessions when a retry storm or lock bottleneck is the real driver).
-2. **Getting slowed down during an active fire** when they first need a clear, immediate stabilization plan—and only *after* containment need a pin-to-pin breakdown and hardening plan to make the system stronger.
+1. **Repeating costly mistakes** (such as blindly restarting pods or bulk-killing active database sessions when a retry storm or lock bottleneck is the real driver).
+2. **Slow triage during active incidents**, when responders first need a clear, immediate stabilization plan and only *after* containment need a detailed breakdown and hardening checklist.
 
-OutageShield addresses both with **dual operating modes**, **known anti-pattern warnings**, **persistent incident memory**, and **anti-hallucination controls**.
-
----
-
-## Agentic AI Architecture & Core Loop
-
-OutageShield operates as a stateful, multi-step **Agentic AI** workflow rather than a single prompt call:
-
-1. **Memory Recall (`recall_memories`):** Tokenizes and ranks relevant past incidents alongside Hindsight Cloud recall queries so responders immediately see prior fixes, root causes, and failed attempts.
-2. **Dual-Mode Agentic Reasoning (`generate_diagnosis` & `generate_deep_dive_report`):**
-   * **Fast Stabilize:** Delivers rapid, high-signal stabilization guidance and **Known Anti-Patterns (Do Not Repeat)** when strong past matches exist—or switches cleanly to a structured **What / Why / How** first-principles investigation plan when there is no close match.
-   * **🔬 Deep-Dive & Hardening:** Generates a thorough post-stabilization report covering the crash anatomy and domino cascade, a pin-to-pin debugger forensics checklist, and concrete code, config, testing, and alerting hardening steps.
-3. **Grounding & Critic Audit (`verify_and_ground_response`):** Audits drafts against recalled evidence and incident IDs before returning guidance.
-4. **Memory Retention & Reflection (`retain_incident` & `generate_living_runbook`):** Saves newly resolved incidents, root causes, failed fixes, and guardrail rules, and synthesizes living runbooks from stored history.
+OutageShield addresses both with dual operating modes, known anti-pattern guardrails, persistent incident memory via **Hindsight**, an interactive tester feedback loop, and anti-hallucination controls.
 
 ---
 
-## Anti-Hallucination & Reliability Safeguards
+## Core Architecture & Agentic Loop
 
-Because incident response under pressure fails when an AI invents facts or forces mismatched historical records, OutageShield includes explicit anti-hallucination and resilience controls:
+OutageShield operates as a stateful, multi-step workflow orchestrated by `api.py` and `agent_engine.py`:
 
-* **Strict Match Thresholding (`rank_matching_incidents`):** Evaluates token overlap and service alignment so weak matches do not trigger fake historical links; when no strong match exists, responses are framed as a fresh investigation (**What / Why / How**) rather than inventing past incident causation.
-* **Evidence & Citation Audit (`verify_and_ground_response`):** Checks referenced incident IDs (`INC-...`) against retrieved evidence IDs, blocks empty drafts, and runs an audit pass when LLM synthesis is active.
-* **Graceful Fallback Protection:** Wraps `Hindsight` and `Groq` calls with deterministic rule-based and first-principles fallbacks so API errors, rate limits, or missing keys never crash the UI.
-* **Markdown Dollar Escaping (`escape_dollars`):** Escapes dollar signs in rendered markdown so currency metrics (such as downtime loss prevented) do not trigger accidental LaTeX math formatting.
+1. **Memory Recall (`recall_memories`):** Tokenizes and ranks relevant past incidents locally alongside **Hindsight Cloud** recall queries (`hindsight_client.Hindsight.recall`) so responders immediately see prior root causes, verified fixes, and failed attempts.
+2. **Dual-Mode Synthesis (`generate_diagnosis` & `generate_deep_dive_report`):**
+   - **Fast Stabilize:** Generates a concise, high-signal stabilization plan and **Known Anti-Patterns (Do Not Repeat)** when strong past matches exist—or a structured **What / Why / How** first-principles plan when no close match is found.
+   - **Deep-Dive & Hardening:** Generates a post-stabilization report covering crash anatomy and domino cascade, a pin-to-pin forensics checklist, and concrete code, config, testing, and alerting hardening steps.
+3. **Interactive Tester Check (`/api/test-outcome`):** Captures tester verdicts (`Fix Worked`, `Failed / Made Worse`, `Needs Repro / More Logs`), actions tested, observations, and learned guardrails. Returns immediate next-step guidance tailored to the verdict and supports pre-filling the **Retain Outcome** form.
+4. **Grounding & Evidence Audit (`verify_and_ground_response`):** Validates referenced incident IDs (`INC-...`) against retrieved evidence IDs, blocks empty drafts, and applies rule-based verification in fast mode to keep latency low.
+5. **Memory Retention & Reflection (`retain_incident` & `generate_living_runbook`):** Saves newly resolved incidents and guardrails to **Hindsight Cloud** (`retain`) and synthesizes living runbooks (`reflect`) from stored incident history.
 
 ---
 
 ## How OutageShield Uses Hindsight Memory
 
-OutageShield uses **Hindsight** (`recall`, `retain`, and `reflect`) as a persistent incident memory layer on a dedicated memory bank (`HINDSIGHT_BANK_ID`) so responders don't start from scratch or repeat failed fixes during live outages:
+OutageShield uses **Hindsight** (`recall`, `retain`, and `reflect`) as a persistent incident memory layer on a dedicated memory bank (`HINDSIGHT_BANK_ID`):
 
-* **Recall (`recall_memories`):** When a new alert or crash log comes in, OutageShield queries Hindsight and ranks past incidents so responders immediately see what caused similar issues before, what fixes worked, and what failed fixes to avoid.
-* **Retain (`retain_incident`):** Once an incident is resolved, OutageShield saves the root cause, what didn't work, the working fix, and the guardrail rule back into memory so future incidents benefit from it.
-* **Reflect (`generate_living_runbook`):** OutageShield synthesizes stored incident history into living runbooks and guardrail rules that evolve as new outages happen.
+- **Recall (`recall_memories`):** When a new alert or crash log is submitted, OutageShield queries Hindsight and ranks past incidents to surface verified fixes and known anti-patterns before destructive actions are taken.
+- **Retain (`retain_incident`):** After containment or testing, OutageShield stores the service, root cause, failed action and impact, working fix, and guardrail rule back into memory so future incidents benefit from prior lessons.
+- **Reflect (`generate_living_runbook`):** OutageShield synthesizes stored incident history into living runbooks and team guardrails that evolve as new outages are logged.
+
 ---
-## Tools & Tech Stack
 
-* **Frontend Command UI:** `Streamlit` with synchronized **Dark** and **Light** themes, dual operating modes (**⚡ Fast Stabilize** and **🔬 Deep-Dive & Hardening**), raw trace toggle, and tabs (**Live Incident**, **QA & Debugger Lab**, **Retain Outcome**, **Living Runbooks**, and **Incident Ledger**).
-* **Agent Engine:** `Python` (`dataclasses`, `pathlib`, `re`, `json`, `datetime`) in `agent_engine.py`.
-* **Persistent Memory:** `Hindsight` (`hindsight_client.Hindsight`) via `recall`, `retain`, and `reflect` on a configured memory bank (`HINDSIGHT_BANK_ID`).
-* **LLM Synthesis & Audit:** `Groq` (`groq.Groq`, default model `llama-3.3-70b-versatile`) for fast stabilization synthesis, response auditing, and deep-dive hardening reports.
-* **Data & Config:** `Pandas` for QA and ledger tables/exports, `python-dotenv` for `.env` loading, and `incidents_seed.json` for seeded incident history and anti-patterns.
+## Anti-Hallucination & Reliability Safeguards
+
+- **Strict Match Thresholding (`rank_matching_incidents`):** Evaluates token overlap and service alignment so weak matches do not trigger fabricated historical links; when no strong match exists, output is framed as a fresh investigation (**What / Why / How**).
+- **Evidence & Citation Audit (`verify_and_ground_response`):** Verifies cited incident IDs (`INC-...`) against retrieved evidence IDs and prevents empty responses.
+- **Non-Blocking Fast Path:** In `fast` mode, `/api/triage` skips the deep-dive LLM generation and uses single-pass synthesis with explicit `max_tokens` caps and request timeouts to keep response times responsive during live outages.
+- **Graceful Fallback Protection:** Wraps `Hindsight` and `Groq` calls with deterministic rule-based fallbacks so API errors, rate limits, or missing keys never crash the application.
+
+---
+
+## Tech Stack
+
+- **Backend API:** FastAPI (`api.py`), Uvicorn, Pydantic
+- **Frontend UI:** HTML, Tailwind CSS, Marked.js (`static/index.html`)
+- **Agent Engine:** Python (`agent_engine.py`)
+- **Persistent Memory:** Hindsight (`hindsight-client`) via `recall`, `retain`, and `reflect`
+- **LLM Synthesis:** Groq (`groq`, default model `openai/gpt-oss-120b`)
+- **Configuration & Seed Data:** `python-dotenv` (`.env`) and `incidents_seed.json`
 
 ---
 
 ## Project Structure
 
 ```text
-├── app.py                  # Streamlit command UI, dual modes, Light/Dark theme sync, and workflow tabs
-├── agent_engine.py         # Agentic loop: recall, retain, reflect, fast triage, deep-dive, and audit checks
-├── incidents_seed.json     # Seeded enterprise incidents, root causes, failed fixes, and guardrail rules
+├── api.py                  # FastAPI server, triage/test-outcome/retain/runbook endpoints
+├── agent_engine.py         # Core agentic loop: recall, retain, reflect, fast triage, deep-dive, audit
+├── static/
+│   └── index.html          # Command UI with dual modes, Interactive Tester Check, and workflow tabs
+├── incidents_seed.json     # Seeded enterprise incidents, root causes, failed fixes, and guardrails
 ├── .env.example            # Template for Hindsight and Groq environment variables
-└── README.md               # Documentation of architecture, anti-hallucination safeguards, and setup
-Setup & Local Run
-1. Install Dependencies
-Bash
-pip install streamlit pandas python-dotenv groq hindsight-client
-2. Configure Environment Variables
-Create a .env file from .env.example (never commit real API keys):
+└── README.md               # Architecture, memory integration, and local setup documentation
+```
 
-Code snippet
+---
+
+## Setup & Local Run
+
+### 1. Install Dependencies
+
+```bash
+pip install fastapi uvicorn python-dotenv groq hindsight-client pydantic
+```
+
+### 2. Configure Environment Variables
+
+Create a `.env` file from `.env.example` (never commit real API keys):
+
+```env
 HINDSIGHT_API_KEY=your_hindsight_api_key
 HINDSIGHT_BANK_ID=incident-ops-bank
-HINDSIGHT_BASE_URL=[https://api.hindsight.ai](https://api.hindsight.ai)
+HINDSIGHT_BASE_URL=https://api.hindsight.ai
 GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=llama-3.3-70b-versatile
-3. Launch OutageShield
-Bash
-streamlit run app.py
-End-to-End Workflow
-Triage (Live Incident): Enter the impacted service/component and alert or crash log (or select a preset example).
+GROQ_MODEL=openai/gpt-oss-120b
+```
 
-Stabilize Fast (Fast Stabilize): Execute immediate recovery steps and avoid known anti-patterns—or follow the What / Why / How plan for a new crash.
+### 3. Launch OutageShield
 
-Harden System (Deep-Dive & Hardening): Switch to deep-dive mode after stabilization to inspect the failure cascade, run pin-to-pin debugger checks, and harden the system.
+```bash
+python -m uvicorn api:app --reload --port 8000
+```
 
-Retain & Reflect (Retain Outcome · Living Runbooks · Incident Ledger): Save the resolved incident and guardrail rule, sync to Hindsight Cloud, and synthesize living runbooks.
+Open `[http://127.0.0.1:8000](http://127.0.0.1:8000)` in your browser. Interactive API documentation is available at `[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)`.
+
+---
+
+## End-to-End Workflow
+
+1. **Triage (`Live Incident & Tester Lab`):** Select a preset scenario (such as **DB Deadlock**, **Redis Pool 503**, **OOM / GC Crash**, or **502 Timeout**) or enter a custom service and alert log, then click **Execute Triage**.
+2. **Stabilize (`Fast Stabilize`):** Review the memory match banner, blast radius and pre-action safety check, 3-stage cascade, ranked root-cause hypotheses, immediate stabilization plan, and known anti-patterns.
+3. **Verify (`Interactive Tester Check`):** Select a verdict (`Fix Worked`, `Failed / Made Worse`, or `Needs Repro / More Logs`), log the tested action and observation, and submit to receive tailored next steps and save the outcome.
+4. **Retain (`Retain Outcome`):** Click **Open in Retain Outcome** to carry tester data forward, review failed actions vs. verified fixes and guardrail rules, and click **Retain to Memory**.
+5. **Reflect (`Living Runbooks`):** Click **Synthesize Runbook** to generate an updated action-first playbook from stored incident history.
+6. **Audit & Export (`Incident Ledger`):** Review all seeded and newly logged incidents and export the full bundle as JSON (`outageshield_incidents.json`).
