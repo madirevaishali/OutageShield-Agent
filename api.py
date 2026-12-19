@@ -10,9 +10,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from agent_engine import (
+    RUNTIME_FILE,
     AgentConfig,
     assess_blast_radius,
     build_cascade_stages,
+    build_memory_card,
     build_new_incident,
     build_tester_copilot_steps,
     build_tester_outcome_incident,
@@ -20,7 +22,9 @@ from agent_engine import (
     generate_deep_dive_report,
     generate_diagnosis,
     generate_living_runbook,
+    load_all_incidents,
     load_seed_incidents,
+    persist_runtime_incident,
     pinpoint_root_causes,
     recall_memories,
     retain_incident,
@@ -32,9 +36,9 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 STATIC_DIR.mkdir(exist_ok=True)
 
-app = FastAPI(title="OutageShield Command API", version="2.3.2")
+app = FastAPI(title="OutageShield Command API", version="3.0.0")
 config = AgentConfig.from_env()
-INCIDENTS_STORE: list[dict[str, Any]] = load_seed_incidents()
+INCIDENTS_STORE: list[dict[str, Any]] = load_all_incidents()
 TESTER_LOGS: list[dict[str, Any]] = []
 
 
@@ -56,6 +60,9 @@ class TesterOutcomeRequest(BaseModel):
     observation: str = ""
     guardrail_rule: str = ""
     save_to_memory: bool = True
+    mttr_minutes: int = 0
+    resolved_by: str = ""
+    severity: str = "SEV-2"
 
 
 class RetainRequest(BaseModel):
@@ -69,6 +76,15 @@ class RetainRequest(BaseModel):
     runbook_rule: str = ""
     mttr_minutes: int = 20
     loss_avoided_usd: int = 30000
+    resolved_by: str = ""
+    business_impact: str = ""
+    alternatives: str = ""
+
+
+def _avg_mttr() -> float:
+    vals = [int(i.get("mttr_minutes", 0) or 0) for i in INCIDENTS_STORE]
+    vals = [v for v in vals if v > 0]  # tester drills with unknown MTTR are excluded
+    return round(sum(vals) / len(vals), 1) if vals else 0.0
 
 
 def _build_tester_next_steps(verdict: str, action_taken: str) -> list[str]:
@@ -106,11 +122,6 @@ def serve_ui() -> FileResponse:
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     blocked_patterns = sum(len(i.get("failed_fixes", [])) for i in INCIDENTS_STORE)
-    avg_mttr = (
-        round(sum(int(i.get("mttr_minutes", 0)) for i in INCIDENTS_STORE) / len(INCIDENTS_STORE), 1)
-        if INCIDENTS_STORE
-        else 0.0
-    )
     return {
         "status": "ok",
         "hindsight_enabled": config.has_hindsight,
@@ -120,8 +131,9 @@ def health() -> dict[str, Any]:
         "kpis": {
             "stored_incidents": len(INCIDENTS_STORE),
             "blocked_anti_patterns": blocked_patterns,
-            "avg_mttr_minutes": avg_mttr,
+            "avg_mttr_minutes": _avg_mttr(),
             "tester_runs": len(TESTER_LOGS),
+            "loss_prevented_usd": sum(int(i.get("estimated_loss_avoided_usd", 0) or 0) for i in INCIDENTS_STORE),
         },
     }
 
@@ -169,23 +181,36 @@ def run_triage(req: TriageRequest) -> dict[str, Any]:
     else:
         deep_dive_md = "Switch to **Deep-Dive & Hardening** mode to generate the full post-stabilization report."
 
-    blast = assess_blast_radius(req.service, req.alert_text, req.bottleneck, req.change_context)
-    sev = recall_payload.get("inferred_severity", "SEV-2")
     matches = recall_payload.get("matches", [])
+    memory_card = build_memory_card(matches[0]) if matches else None
+    sev = recall_payload.get("inferred_severity", "SEV-2")
     svc_label = req.service.strip() or (matches[0].get("service") if matches else "affected-service")
+
+    blast = assess_blast_radius(
+        svc_label,
+        req.alert_text,
+        req.bottleneck,
+        req.change_context,
+        past_impact=(memory_card or {}).get("business_impact", ""),
+    )
     cascade = build_cascade_stages(svc_label, req.alert_text, req.bottleneck, req.change_context, matches)
     mismatch_note = detect_signal_mismatch(svc_label, req.alert_text, req.bottleneck)
     hypotheses = pinpoint_root_causes(svc_label, req.alert_text, req.bottleneck, req.change_context, matches)
     copilot_steps = build_tester_copilot_steps(svc_label, req.bottleneck, req.change_context, matches)
+
+    eta = ""
+    if memory_card and memory_card.get("mttr_minutes"):
+        eta = f" Expected recovery: ~{memory_card['mttr_minutes']} min, based on {memory_card['id']}."
     stakeholder_update = (
         f"[{sev}] {svc_label} — Active incident response in progress. "
         f"Blast radius: {blast['blast_radius']} "
-        f"Next step: Executing containment & tester verification while protecting active sessions/queues."
+        f"Next step: executing containment and tester verification while protecting active sessions/queues.{eta}"
     )
     return {
         "severity": sev,
         "has_strong_match": bool(audit_meta.get("has_strong_match", False)),
         "evidence_ids": audit_meta.get("evidence_ids", []),
+        "memory_card": memory_card,
         "blast_radius": blast["blast_radius"],
         "safety_check": blast["safety_check"],
         "cascade": cascade,
@@ -197,6 +222,17 @@ def run_triage(req: TriageRequest) -> dict[str, Any]:
         "stakeholder_update": stakeholder_update,
         "matches": matches,
         "audit": audit_meta,
+        "llm_status": audit_meta.get("llm_status", "memory_only"),
+        "llm_note": audit_meta.get("llm_note"),
+        "memory_stats": {
+            "incidents_searched": len(INCIDENTS_STORE),
+            "local_matches": len(matches),
+            "hindsight_hits": recall_payload.get("hindsight_hits"),
+            "anti_patterns_blocked": sum(
+                len([f for f in m.get("failed_fixes", []) if isinstance(f, dict)]) for m in matches
+            ),
+        },
+        "related_incidents": recall_payload.get("related", []),
         "memory_source": recall_payload.get("source", "local_memory"),
         "raw_trace": recall_payload.get("raw_text", ""),
     }
@@ -218,7 +254,9 @@ def record_test_outcome(req: TesterOutcomeRequest) -> dict[str, Any]:
 
     retained_inc = None
     retain_status = None
-    if req.save_to_memory:
+    # "Needs Repro / More Logs" has no verified outcome yet, so it is logged but never stored as a fix.
+    has_outcome = "repro" not in req.test_verdict.lower()
+    if req.save_to_memory and has_outcome:
         retained_inc = build_tester_outcome_incident(
             service=entry["service"],
             error_signature=entry["error_signature"],
@@ -229,8 +267,12 @@ def record_test_outcome(req: TesterOutcomeRequest) -> dict[str, Any]:
             observation=entry["observation"],
             guardrail_rule=entry["guardrail_rule"],
             existing_count=len(INCIDENTS_STORE),
+            mttr_minutes=req.mttr_minutes,
+            resolved_by=req.resolved_by,
+            severity=req.severity,
         )
         INCIDENTS_STORE.insert(0, retained_inc)
+        persist_runtime_incident(retained_inc)
         retain_status = retain_incident(config, retained_inc)
 
     next_steps = _build_tester_next_steps(entry["test_verdict"], entry["action_taken"])
@@ -256,8 +298,12 @@ def retain_new_incident(req: RetainRequest) -> dict[str, Any]:
         mttr_minutes=req.mttr_minutes,
         loss_avoided_usd=req.loss_avoided_usd,
         existing_count=len(INCIDENTS_STORE),
+        resolved_by=req.resolved_by,
+        business_impact=req.business_impact,
+        alternatives=req.alternatives,
     )
     INCIDENTS_STORE.insert(0, inc)
+    persist_runtime_incident(inc)
     retain_res = retain_incident(config, inc)
     return {"incident": inc, "retain_status": retain_res}
 
@@ -266,6 +312,28 @@ def retain_new_incident(req: RetainRequest) -> dict[str, Any]:
 def build_runbook() -> dict[str, Any]:
     md = generate_living_runbook(config, INCIDENTS_STORE)
     return {"runbook_markdown": md}
+
+
+@app.post("/api/sync")
+def sync_to_hindsight() -> dict[str, Any]:
+    """Push every stored incident into the Hindsight bank (run once before the demo)."""
+    if not config.has_hindsight:
+        raise HTTPException(status_code=400, detail="Hindsight API key not configured")
+    results = [retain_incident(config, inc).get("persisted_cloud", False) for inc in INCIDENTS_STORE]
+    return {"synced": sum(1 for r in results if r), "total": len(INCIDENTS_STORE)}
+
+
+@app.post("/api/demo/reset")
+def reset_demo() -> dict[str, Any]:
+    """Drop incidents learned during a demo so the 'before learning' state can be shown again."""
+    try:
+        if RUNTIME_FILE.exists():
+            RUNTIME_FILE.unlink()
+    except Exception:
+        pass
+    INCIDENTS_STORE[:] = load_seed_incidents()
+    TESTER_LOGS.clear()
+    return {"status": "reset", "stored_incidents": len(INCIDENTS_STORE)}
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
